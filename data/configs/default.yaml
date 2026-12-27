@@ -1,0 +1,41 @@
+# renshuu tango bot - configuration file
+# One file = one configuration. Copy this file, rename it, and edit it freely.
+# Unknown settings are ignored; missing or invalid ones fall back to the
+# default value. Never put your renshuu password here: you type it on renshuu.
+
+# Name of the renshuu word list that receives the words. It is created if it
+# does not exist.
+list_name: "renshuu tango bot"
+
+# --- Which words should be added? A word must meet ALL the criteria below. ---
+
+# Minimum number of example sentences the word must have on renshuu.
+min_sentences: 2
+
+# "Filter words" menu of the kanji pages: all, n5, n4, n3, n2, n1 or common.
+# n5 = only N5 words, n4 = N4 and above, and so on. all = every word.
+word_filter: all
+
+# Only these word types / never these word types. The text is searched in the
+# type shown by renshuu, e.g. ["noun", "adjective"]. Empty = no restriction.
+include_word_types: []
+exclude_word_types: []
+
+# Maximum number of characters in the written word (0 = no limit).
+max_word_length: 0
+
+# Keep only the N words with the most example sentences for each kanji
+# (0 = no limit).
+max_words_per_kanji: 0
+
+# --- How should the tool behave? ---
+
+# true = show the words that would be added, without changing anything.
+dry_run: false
+
+# true = hide the browser once you are logged in.
+headless: false
+
+# Pause between two actions on the site, in seconds (0.5 minimum, to be kind to
+# the renshuu servers).
+delay_seconds: 1.0

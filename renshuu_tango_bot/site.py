@@ -1,0 +1,386 @@
+"""Driving renshuu in the Edge or Chrome browser already on the computer.
+
+Everything that depends on the pages of renshuu (addresses, ids, classes and
+JavaScript functions) is in this file: it is the only one to fix if the site
+changes.
+"""
+
+import functools
+import time
+from dataclasses import dataclass
+
+from playwright.sync_api import Error as BrowserError
+from playwright.sync_api import sync_playwright
+
+from .log import log
+from .words import Word
+
+LOGIN_PAGE = "https://www.renshuu.org/index.php?page=user/login"
+HOME_PAGE = "https://app.renshuu.org/"
+NEW_LIST_PAGE = "index.php?page=custom/list_edit&booktype=vocab&action=new"
+BROWSERS = (("Microsoft Edge", "msedge"), ("Google Chrome", "chrome"))
+TIMEOUT_MS = 30_000
+
+# A new list needs at least one word. The same word is used to open the window
+# that shows the user's lists.
+FIRST_WORD, FIRST_WORD_ID = "言葉", "242"
+
+IS_LOGGED_IN = """
+() => typeof sendLookupKanji === 'function' && typeof loadAdd === 'function'
+  && !document.querySelector('#login_form')
+  && !!document.querySelector('[onclick*="logout=1"]')
+"""
+
+# The site sends the value of the "Filter words" menu with each kanji. The menu
+# is marked, so that the old one is never mistaken for the new one.
+OPEN_KANJI = """
+([kanji, filter]) => {
+  const menu = document.querySelector('#kword_filter');
+  if (menu) {
+    menu.value = filter;
+    menu.dataset.old = '1';
+  }
+  sendLookupKanji(kanji);
+}
+"""
+KANJI_IS_READY = "() => !!document.querySelector('#kword_filter:not([data-old])')"
+
+# renshuu may answer with another kanji when it does not know the one asked.
+SHOWN_KANJI = """
+() => (document.querySelector('#kword_filter').getAttribute('onchange')
+  .match(/sendLookupKanji\\(\\s*['"](.+?)['"]/) || [])[1] || ''
+"""
+
+LIST_TABS = """
+() => [...document.querySelectorAll('#dict_rel_words .tabbody')]
+  .map(tab => ({id: tab.id, reading: tab.dataset.label || ''}))
+"""
+
+OPEN_TAB_PAGE = """
+([tabId, page]) => {
+  const menu = document.getElementById(tabId).querySelector('.pager select');
+  menu.value = String(page);
+  menu.dispatchEvent(new Event('change'));
+}
+"""
+TAB_PAGE_IS_READY = """
+([tabId, page]) => {
+  const tab = document.getElementById(tabId);
+  const pager = tab && tab.querySelector('.pager');
+  return !!pager && Number(pager.dataset.current) === page
+    && !!tab.querySelector('[id^="termbox"]');
+}
+"""
+
+# The title of a word is "会/かい", or only "たまたま" when the word is usually
+# written in kana.
+READ_TAB_PAGE = """
+tabId => {
+  const tab = document.getElementById(tabId);
+  const text = element => element ? element.textContent.trim() : '';
+  const words = [...tab.querySelectorAll('[id^="termbox"]')].map(box => {
+    const title = box.querySelector('span[style*="133%"]');
+    const [written, reading = ''] = text(title).split('/');
+    const count = text(box.querySelector('[onclick^="popShowReibun"]')).match(/\\(([^)]*)\\)/);
+    return {
+      id: box.id.slice('termbox'.length),
+      written: written.trim(),
+      reading: reading.trim(),
+      sentences: count ? Number(count[1].replace(/\\D/g, '')) : 0,
+      word_type: text(box.querySelector('.dgrey')),
+    };
+  });
+  const menu = tab.querySelector('.pager select');
+  return {words, pages: menu ? menu.options.length : 1};
+}
+"""
+
+CLOSE_ADD_WINDOW = """
+() => document.querySelectorAll('#load_add_modal').forEach(window => {
+  const cross = window.querySelector('.fa-times');
+  if (cross) cross.click();
+  window.remove();
+})
+"""
+OPEN_ADD_WINDOW = """
+id => loadAdd(document.querySelector('#dict_rel_words') || document.body, id, 'vocab')
+"""
+
+READ_LISTS = """
+() => [...document.querySelectorAll('#load_add_modal [id^="clesson_"]')].map(row => {
+  const box = row.querySelector('[id^="mark_ccheck_"]');
+  const name = row.querySelector('.tlnk');
+  const group = document.querySelector(
+    `#load_add_modal .la_parent[data-sid="${row.dataset.sid}"] > u`);
+  return {
+    id: row.id.slice('clesson_'.length),
+    name: name ? name.textContent.trim() : '',
+    group: group ? group.textContent.trim() : '(no group)',
+    words: box ? Number(box.dataset.tcount) || 0 : 0,
+  };
+})
+"""
+
+
+class SiteError(Exception):
+    """The site did not behave as expected. Trying again may work."""
+
+
+class BrowserLost(Exception):
+    """The browser is closed or missing: nothing more can be done."""
+
+
+class LoggedOut(Exception):
+    """The user is no longer logged in to renshuu."""
+
+
+@dataclass(frozen=True)
+class WordList:
+    id: str
+    name: str
+    group: str
+    words: int
+
+
+def _site_action(method):
+    """Turn the errors of Playwright into the ones of this file."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except BrowserError as error:
+            if self.is_closed():
+                raise BrowserLost("the browser was closed") from error
+            raise SiteError(str(error).splitlines()[0]) from error
+
+    return wrapper
+
+
+class Site:
+    def __init__(self, delay_seconds: float):
+        self._delay = delay_seconds
+        self._last_action = 0.0
+        self._channel = None
+        self._browser = None
+        self._page = None
+        self._playwright = sync_playwright().start()
+
+    # --- Browser ---
+
+    def open(self) -> str:
+        """Open a visible browser on the login page and return its name."""
+        problem = ""
+        for name, channel in BROWSERS:
+            try:
+                self._browser = self._playwright.chromium.launch(
+                    channel=channel, headless=False, args=["--start-maximized"]
+                )
+            except BrowserError as error:
+                problem = str(error).splitlines()[0]  # most often: not installed
+                continue
+            self._channel = channel
+            self._page = self._browser.new_context(no_viewport=True).new_page()
+            self._page.set_default_timeout(TIMEOUT_MS)
+            self._visit(LOGIN_PAGE)
+            return name
+        raise BrowserLost(
+            f"Microsoft Edge or Google Chrome is needed, and neither could be opened ({problem})"
+        )
+
+    def is_closed(self) -> bool:
+        return self._page is None or self._page.is_closed() or not self._browser.is_connected()
+
+    def close(self) -> None:
+        for close in (self._browser and self._browser.close, self._playwright.stop):
+            try:
+                if close:
+                    close()
+            except Exception:  # already closed: this is what we want
+                pass
+
+    def hide(self) -> bool:
+        """Continue in an invisible browser. The session goes from one browser
+        to the other in memory: nothing is saved on the disk."""
+        visible, page = self._browser, self._page
+        hidden = None
+        try:
+            hidden = self._playwright.chromium.launch(channel=self._channel, headless=True)
+            context = hidden.new_context(
+                storage_state=page.context.storage_state(),
+                viewport={"width": 1280, "height": 900},
+            )
+            self._browser, self._page = hidden, context.new_page()
+            self._page.set_default_timeout(TIMEOUT_MS)
+            self.go_home()
+        except (BrowserError, SiteError, BrowserLost, LoggedOut):
+            self._browser, self._page = visible, page
+            if hidden:
+                hidden.close()
+            return False
+        visible.close()
+        return True
+
+    # --- Moving around ---
+
+    def _wait_turn(self) -> None:
+        """Keep the pause chosen by the user between two actions."""
+        remaining = self._last_action + self._delay - time.monotonic()
+        if remaining > 0:
+            self._page.wait_for_timeout(remaining * 1000)
+        self._last_action = time.monotonic()
+
+    def _visit(self, address: str) -> None:
+        for attempt in range(3):
+            try:
+                self._page.goto(address, wait_until="domcontentloaded")
+                return
+            except BrowserError:
+                # Often another page that was still opening: let it finish.
+                if attempt == 2 or self.is_closed():
+                    raise
+                self._page.wait_for_timeout(2000)
+
+    def _logged_in_page(self):
+        for page in self._page.context.pages:
+            try:
+                if page.evaluate(IS_LOGGED_IN):
+                    return page
+            except BrowserError:
+                pass  # this page is changing or closing
+        return None
+
+    def wait_for_login(self) -> None:
+        """Wait until the user has logged in, in any tab of the browser."""
+        context = self._page.context
+        while True:
+            page = self._logged_in_page()
+            if page:
+                self._page = page
+                page.set_default_timeout(TIMEOUT_MS)
+                return
+            if not self._browser.is_connected() or not context.pages:
+                raise BrowserLost("the browser was closed before the login")
+            try:
+                context.pages[0].wait_for_timeout(1000)
+            except BrowserError:
+                time.sleep(1)
+
+    @_site_action
+    def go_home(self) -> None:
+        """Open the home page. Also repairs a page left in an unknown state."""
+        self._visit(HOME_PAGE)
+        try:
+            self._page.wait_for_function(IS_LOGGED_IN, timeout=15_000)
+        except BrowserError as error:
+            if self.is_closed():
+                raise
+            raise LoggedOut("renshuu does not show you as logged in") from error
+
+    def _run(self, script: str, argument, answer: str):
+        """Run `script` and wait for the answer of the server to `answer`."""
+        self._wait_turn()
+        with self._page.expect_response(lambda response: answer in response.url) as info:
+            self._page.evaluate(script, argument)
+        if not info.value.ok:
+            raise SiteError(f"renshuu answered with error {info.value.status}")
+        return info.value
+
+    # --- Words of a kanji ---
+
+    @_site_action
+    def read_words(self, kanji: str, word_filter: str, checkpoint) -> list | None:
+        """Every word of every page of every reading, or None when renshuu has
+        no page for this kanji. `checkpoint` is called between two pages."""
+        # The menu does not exist yet for the first kanji: the site then uses
+        # the last choice of the user, and the kanji must be opened again.
+        log(f"Opening the page of {kanji}")
+        for _ in range(2):
+            self._run(OPEN_KANJI, [kanji, word_filter], "misc/lookup_kanji")
+            try:
+                self._page.wait_for_function(KANJI_IS_READY, timeout=10_000)
+            except BrowserError:
+                if self.is_closed() or not self._page.evaluate(IS_LOGGED_IN):
+                    raise
+                return None
+            if self._page.evaluate(SHOWN_KANJI) != kanji:
+                return None
+            if self._page.locator("#kword_filter").input_value() == word_filter:
+                break
+            log(f"Changing the word filter to: {word_filter}")
+        else:
+            raise SiteError("the word filter could not be changed")
+
+        words = {}
+        for tab in self._page.evaluate(LIST_TABS):
+            log(f"Moving to tab (reading): {tab['reading']}")
+            page, pages = 0, 1
+            while page < pages:
+                checkpoint()
+                if page:
+                    self._run(OPEN_TAB_PAGE, [tab["id"], page], "misc/lookup_kanji")
+                    self._page.wait_for_function(TAB_PAGE_IS_READY, arg=[tab["id"], page])
+                content = self._page.evaluate(READ_TAB_PAGE, tab["id"])
+                pages = content["pages"]
+                for item in content["words"]:
+                    if not item["written"]:
+                        raise SiteError("a word could not be read: the site may have changed")
+                    words[item["id"]] = Word(**item)
+                page += 1
+                log(f"Page {page}/{pages} read: {len(content['words'])} words")
+        return list(words.values())
+
+    # --- Lists ---
+
+    def _open_add_window(self, word_id: str) -> None:
+        self._page.evaluate(CLOSE_ADD_WINDOW)
+        self._run(OPEN_ADD_WINDOW, word_id, "misc/load_add")
+        self._page.wait_for_selector(f"#load_add_modal #mark_check_{word_id}", state="attached")
+
+    @_site_action
+    def word_lists(self) -> list:
+        """The user's word lists, as shown in the window that adds a word."""
+        log("Reading your word lists")
+        self._open_add_window(FIRST_WORD_ID)
+        lists = [WordList(**item) for item in self._page.evaluate(READ_LISTS)]
+        self._page.evaluate(CLOSE_ADD_WINDOW)
+        return lists
+
+    @_site_action
+    def add_word(self, word_id: str, list_id: str, dry_run: bool = False) -> bool:
+        """Add a word. Return False if it was already in the list. A checked
+        box is never clicked, because this would remove the word."""
+        self._open_add_window(word_id)
+        box = self._page.locator(f"#load_add_modal #mark_ccheck_{list_id}")
+        if not box.count():
+            raise SiteError("the list is not in the window that adds words")
+        missing = not box.is_checked()
+        if missing and not dry_run:
+            script = "id => document.querySelector(`#load_add_modal #mark_ccheck_${id}`).click()"
+            self._run(script, list_id, "misc/ext_altersmark")
+        self._page.evaluate(CLOSE_ADD_WINDOW)
+        return missing
+
+    @_site_action
+    def create_list(self, name: str, description: str) -> None:
+        """Create a private list that contains one first word."""
+        page = self._page
+        log(f"Creating the private list: {name}")
+        self._wait_turn()
+        self._visit(HOME_PAGE + NEW_LIST_PAGE)
+        page.fill("#custom_form input[name=title]", name)
+        page.fill("#custom_form textarea[name=description]", description)
+        page.check("#lprivacy")
+        log(f"Adding its first word: {FIRST_WORD}")
+        page.fill("#search_terms", FIRST_WORD)
+        self._wait_turn()
+        page.click('#custom_form button[onclick^="customSearch"]')
+        page.click(f"#add_{FIRST_WORD_ID}")
+        self._wait_turn()
+        log("Saving the list")
+        with page.expect_response(lambda r: "custom/list_edit_back" in r.url) as info:
+            page.click("#finish_top")
+        if not info.value.ok:
+            raise SiteError(f"renshuu answered with error {info.value.status}")
+        page.wait_for_timeout(2000)  # the site opens another page by itself
+        self.go_home()

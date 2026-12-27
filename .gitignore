@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Remaining kanji saved by the tool
+*_kanjis_left.txt
+
+# Secrets
+.env
+
+# Editors and systems
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

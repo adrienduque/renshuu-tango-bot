@@ -1,0 +1,189 @@
+# renshuu tango bot
+
+Pick a set of kanji, and this little Windows tool adds the words that use them to one of your lists on [renshuu](https://www.renshuu.org/), the online platform for learning Japanese.
+
+You choose which words are worth adding (for example, only words with at least 2 example sentences), and the tool does the clicking for you: it drives your own web browser on the renshuu website.
+
+> This is an unofficial fan project. It is not affiliated with renshuu or Kanji Dojo. Please read [Being fair to renshuu](#being-fair-to-renshuu) before you use it.
+
+## Why this tool?
+
+I basically wanted to learn more about Japanese through reading, but instead of reading books, I quizz myself on example phrases thanks to renshuu pro. On renshuu, I have a specific word list and schedule that exclusively makes me read sentences that contains words I added to this list. Then I had the idea to combine this method with [Kanji Dojo](https://github.com/syt0r/Kanji-Dojo) for picking the words. As soon as I learn a new Kanji on Kanji Dojo, I wanted to add every relevant word containing that kanji in my list (and that already had some example sentences ready). I make the assumption that the more example sentences there are, the more this word is commonly used, even if it's maybe not true in reality, it's good enough as a base.
+
+By doing this, you loose the continuity of reading a book but I think you get a lot of advantages :
+
+- basic features of why renshuu is so great (instant checking of whether or not you understand the word and sentence, spaced repetition for each word (the more you know a word, the less you will see it again), quick looking up of the other words meaning to focus on the one tested, ...)
+- diversity of contexts and registers but still relevant to the specific words you choose
+- building intuitive understanding of a specific kanji, being able to predict meaning and pronunciation of unseen words containing this kanji with more and more accuracy
+
+This last point is what I believe is the key to truly understand Japanese, and this whole method is an experiment towards achieving this goal.
+
+Unfortunately, there is not yet this kind of filtering (by number of example sentences) and mass adding tool in renshuu, so this is where my tool comes into place instead of me manually adding each word.
+
+I made this tool in Python, using AI to speed up the development.
+
+## Installation (Windows)
+
+The tool uses the Microsoft Edge that comes with Windows, or Google Chrome. There are two ways to install it.
+
+### Option A: the ready-to-use program
+
+You do not need Python.
+
+1. Download `renshuu-tango-bot.zip` from the **Releases** page of this repository.
+2. Right-click it, choose **Extract All**, and pick a folder, for example `Documents`.
+3. Open the extracted folder and double-click `renshuu-tango-bot.exe`.
+
+The folder contains the program and the files that you can edit:
+
+```text
+renshuu-tango-bot
+|-- renshuu-tango-bot.exe
+`-- data
+    |-- configs       your configurations (.yaml)
+    `-- kanji_sets    your kanji sets (.txt)
+```
+
+Keep `data` next to the program: it does not start without it.
+
+Windows may show a "Windows protected your PC" message because the program is not signed. If you downloaded it from this repository and trust it, click **More info > Run anyway**, or use option B.
+
+### Option B: from the source code
+
+1. **Install Python 3.10 or later** from [python.org](https://www.python.org/downloads/windows/).
+2. Download this repository (**Code > Download ZIP**, then extract it) or clone it, and open a terminal in its folder.
+3. Create a virtual environment and install the dependencies:
+
+   ```bat
+   python -m venv .venv
+   .venv\Scripts\activate.bat
+   pip install -r requirements.txt
+   ```
+
+   In PowerShell, the second line is `.venv\Scripts\Activate.ps1`.
+
+4. Start the tool:
+
+   ```bat
+   python run.py
+   ```
+
+The next times, only activate the virtual environment and start the tool.
+
+## Usage
+
+When you run the executable, you will be prompted through a console going through this different steps :
+
+1. **Choose a configuration file.** A file window opens in `data\configs`. The tool then shows the settings it understood.
+2. **Choose a kanji set.** A file window opens in `data\kanji_sets`. The tool shows the kanji it recognized.
+3. **Confirm** the options.
+4. **Log in to renshuu** in the browser window that opens. The tool notices when you are logged in and takes over.
+5. **Let it work.** Leave the browser window alone. The console shows a log of every action: kanji, reading tab, page, word added. To pause, type `p` then Enter in the console.
+
+At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, words added, words already in the list, and size of the list. The console then stays open until you close it.
+
+If the list named in your configuration does not exist yet, the tool creates it: private, with an automatic description, and with 言葉 as its first word, because renshuu does not accept an empty list. If several of your lists have this name, the tool asks which one to use.
+
+For each kanji, the tool sets the "Filter words" menu of renshuu, then reads every page of every reading, irregular ones included. renshuu remembers the choice in this menu, so you will find it changed the next time you use the dictionary.
+
+Words that are already in the list are left as they are. The tool never removes anything.
+
+To try your settings safely, set `dry_run: true`: the tool shows what it would add without changing your lists.
+
+If the kanji appear as empty squares, the font of your console has no Japanese characters. This is only a display problem: the words are added correctly. Use [Windows Terminal](https://aka.ms/terminal), or pick a font such as MS Gothic in the console properties.
+
+### Your password
+
+You type it on the renshuu page, in a normal browser window. The tool does not ask for it, read it or save it. The browser starts without your usual profile and forgets everything when it closes, so you log in at each start.
+
+### How long does it take?
+
+A common kanji can have more than 60 pages of words, and the tool waits a little between two actions. Count about two minutes to read a very common kanji, plus a few seconds for each word that matches. A whole JLPT set takes **hours**, so raise `min_sentences` or set `max_words_per_kanji` if you only want the most useful words.
+
+Keep the computer awake while the tool works. You do not have to do everything at once: see below.
+
+### Pausing and continuing later
+
+Type `p` then Enter in the console. The tool finishes its current action, saves the kanji that are not finished in a new file, including the one in progress, and stops. The summary gives the name of this file, and a message tells you when you can close the window.
+
+The new file is next to the original one and has the same name followed by `_kanjis_left`: pausing `N5.txt` creates `N5_kanjis_left.txt`. If this file already exists, it is replaced.
+
+To continue, start the tool again and choose this new file as the kanji set. The kanji that was interrupted is read again, and its words that are already in the list are left as they are.
+
+The file is also created when the tool stops because of a problem, such as a lost connection or a closed browser. It is not created if you close the console window yourself.
+
+### Being fair to renshuu
+
+This tool automates a website made by a very small team. On 27 December 2026, the [renshuu terms](https://www.renshuu.org/eula) did not mention automation, but they let renshuu decide what is a misuse of the site. Keep the pause between actions, do not run several copies at once, and stop using the tool if renshuu asks you to. You use it at your own risk.
+
+## Configuration
+
+Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, rename it, and edit it with any text editor.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `list_name` | `renshuu tango bot` | Word list that receives the words |
+| `min_sentences` | `2` | Minimum number of example sentences on renshuu |
+| `word_filter` | `all` | "Filter words" menu of renshuu: `all`, `n5` (N5 only), `n4` (N4 and above), `n3`, `n2`, `n1` (all JLPT levels) or `common` |
+| `include_word_types` | `[]` | Only these types, e.g. `["noun"]` |
+| `exclude_word_types` | `[]` | Never these types |
+| `max_word_length` | `0` | Maximum number of characters (0 = no limit) |
+| `max_words_per_kanji` | `0` | Keep the N words with the most sentences (0 = no limit) |
+| `dry_run` | `false` | Show the words without adding them |
+| `headless` | `false` | `true` hides the browser once you are logged in |
+| `delay_seconds` | `1.0` | Pause between two actions on the site (0.5 minimum) |
+
+A word must meet all the criteria. Unknown settings are ignored, and missing or invalid ones use the default.
+
+## Kanji sets
+
+Each `.txt` file in `data\kanji_sets` is one set. `N5.txt` to `N1.txt` follow the JLPT decks of Kanji Dojo, in the same order. `custom.txt` is empty and waiting for your own kanji.
+
+Write the kanji one after the other, with or without spaces and line breaks. Duplicates and anything that is not a kanji are ignored, and lines that start with `#` are comments.
+
+## If something stops working
+
+The tool depends on the pages of renshuu, so it can break when the website changes. Everything that knows these pages is in `renshuu_tango_bot/site.py`. Please open an issue with the message you see, or send a fix!
+
+## Contributing
+
+Contributions are very welcome, whether it is a bug fix, a new criterion or a better kanji set!
+
+1. **Fork** this repository, then clone your fork:
+
+   ```bat
+   git clone https://github.com/YOUR_USERNAME/renshuu-tango-bot.git
+   cd renshuu-tango-bot
+   ```
+
+2. Install Python 3.10 or later and the dependencies, as in [option B](#option-b-from-the-source-code).
+3. Create a branch, make your changes, and try them with `dry_run: true` first.
+4. Commit, push the branch to your fork, and open a **pull request** that explains what changed and why.
+
+### Building the release
+
+In the activated virtual environment:
+
+```bat
+pip install -r requirements-dev.txt
+python build_exe.py
+```
+
+The script first checks the environment. If Python is older than 3.10 or was installed without tcl/tk, or if a dependency is missing or too old, it says so and stops.
+
+It then creates, in `dist`:
+
+- `renshuu-tango-bot`: the program with a copy of the `data` folder. The copy includes your own changes in `data`, except the `_kanjis_left.txt` files.
+- `renshuu-tango-bot.zip`: the same folder, ready to upload to a GitHub release.
+
+To change the icon of the program, replace `assets\icon.ico` first.
+
+## Stay tuned
+
+I will most likely have more automation ideas for renshuu, inspired by the tools that exist around Anki, such as mining sentences from anime. Watch or star the repository to hear about them.
+
+## Credits and license
+
+The tool is under the [MIT license](LICENSE): use it, copy it, change it and even sell it freely.
+
+The JLPT kanji sets come from [Kanji Dojo](https://github.com/syt0r/Kanji-Dojo), whose classification is based on the [JLPT resources of Jonathan Waller](http://www.tanos.co.uk/jlpt/) (CC BY).
