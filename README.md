@@ -1,30 +1,30 @@
 # renshuu tango bot
 
-Pick a set of kanji, and this little Windows tool adds the words that use them to one of your lists on [renshuu](https://www.renshuu.org/), the online platform for learning Japanese.
+This is basically a tool to massively add japanese words to custom lists on [renshuu](https://www.renshuu.org/) based on filters that are not currently provided by the website, such as the number of example sentences for a word.
 
-You choose which words are worth adding (for example, only words with at least 2 example sentences), and the tool does the clicking for you: it drives your own web browser on the renshuu website.
+It is currently built around the kanji section of the renshuu dictionary and is only available on Windows because it's what I needed for my own use, and can surely be extended.
+
+You choose which words are worth adding through your own filter configuration, and the tool does the clicking for you: it drives a web browser on the renshuu website.
 
 > This is an unofficial fan project. It is not affiliated with renshuu or Kanji Dojo. Please read [Being fair to renshuu](#being-fair-to-renshuu) before you use it.
 
 ## Why this tool?
 
-I basically wanted to learn more about Japanese through reading, but instead of reading books, I quizz myself on example phrases thanks to renshuu pro. On renshuu, I have a specific word list and schedule that exclusively makes me read sentences that contains words I added to this list. Then I had the idea to combine this method with [Kanji Dojo](https://github.com/syt0r/Kanji-Dojo) for picking the words. As soon as I learn a new Kanji on Kanji Dojo, I wanted to add every relevant word containing that kanji in my list (and that already had some example sentences ready). I make the assumption that the more example sentences there are, the more this word is commonly used, even if it's maybe not true in reality, it's good enough as a base.
+I basically wanted to learn more about Japanese through reading, but instead of reading books, I quizz myself on example phrases available with renshuu pro. On renshuu, I have a specific word list and schedule that exclusively makes me read sentences that contains words I added. Then I had the idea to combine this method with [Kanji Dojo](https://github.com/syt0r/Kanji-Dojo) for picking the words : as soon as I learn a new Kanji on Kanji Dojo, I add every relevant word containing that kanji in my list.
 
 By doing this, you loose the continuity of reading a book but I think you get a lot of advantages :
 
-- basic features of why renshuu is so great (instant checking of whether or not you understand the word and sentence, spaced repetition for each word (the more you know a word, the less you will see it again), quick looking up of the other words meaning to focus on the one tested, ...)
+- basic features of why renshuu is so great (instant checking of whether or not you understand the word and sentence, spaced repetition for each word (the more you know a word, the less you will see it again), quick looking up the meaning of other words, ...)
 - diversity of contexts and registers but still relevant to the specific words you choose
-- building intuitive understanding of a specific kanji, being able to predict meaning and pronunciation of unseen words containing this kanji with more and more accuracy
+- building intuitive understanding of a specific kanji, being able to predict meaning and pronunciation of unseen words containing this kanji with increasing accuracy
 
-This last point is what I believe is the key to truly understand Japanese, and this whole method is an experiment towards achieving this goal.
+This last point is what I believe is the key to truly understand Japanese vocab, and this whole method is an experiment towards achieving this goal.
 
-Unfortunately, there is not yet this kind of filtering (by number of example sentences) and mass adding tool in renshuu, so this is where my tool comes into place instead of me manually adding each word.
-
-I made this tool in Python, using AI to speed up the development.
+Instead of adding the targeted words by hand, I made this tool in Python, using AI to speed up the development.
 
 ## Installation (Windows)
 
-The tool uses the Microsoft Edge that comes with Windows, or Google Chrome. There are two ways to install it.
+The tool uses the Microsoft Edge that comes with Windows, or Google Chrome if Edge is not available for some reason. There are two ways to install it.
 
 ### Option A: the ready-to-use program
 
@@ -44,7 +44,7 @@ renshuu-tango-bot
     `-- kanji_sets    your kanji sets (.txt)
 ```
 
-Keep `data` next to the program: it does not start without it.
+Keep the folder `data` next to the program: it does not start without it.
 
 Windows may show a "Windows protected your PC" message because the program is not signed. If you downloaded it from this repository and trust it, click **More info > Run anyway**, or use option B.
 
@@ -70,13 +70,18 @@ The next times, only activate the virtual environment and start the tool.
 
 ## Usage
 
-When you run the executable, you will be prompted through a console going through this different steps :
+You first have to make a new configuration (which filters do you want ? which list is the target ? ...). See `data\configs\default_config.yaml` for provided parameters and value, you can copy it or use it directly.
+
+The same goes for choosing the kanjis for the current search. See the content of `data\kanji_sets`, you only have to write or copy kanjis in a text file and save it and there is a few default sets provided (following the organization of Kanji Dojo). I usually edit my kanji set when I'm prompted by the tool to choose one (in the opened file explorer : right-click > open in text editor).
+
+When you run the executable, you will be prompted through a console with these steps :
 
 1. **Choose a configuration file.** A file window opens in `data\configs`. The tool then shows the settings it understood.
 2. **Choose a kanji set.** A file window opens in `data\kanji_sets`. The tool shows the kanji it recognized.
-3. **Confirm** the options.
-4. **Log in to renshuu** in the browser window that opens. Your renshuu username, a Google account or an Apple account all work. The tool notices when you are logged in and takes over.
+3. **Confirm** the options. (press enter)
+4. **Log in to renshuu** in the browser window that opens. Your renshuu username or a Google account. The tool notices when you are logged in and takes over.
 5. **Let it work.** Leave the browser window alone. The console shows a log of every action: kanji, reading tab, page, word added. To pause, type `p` then Enter in the console.
+6. You might also be asked to choose a specific list if you have multiple lists under the same name.
 
 At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, alternate forms ignored, words added, words already in the list, and size of the list. The console then stays open until you close it.
 
@@ -96,7 +101,7 @@ You type it on the renshuu page, in a normal browser window. The tool does not a
 
 ### How long does it take?
 
-A common kanji can have more than 60 pages of words, and the tool waits a little between two actions. Count about two minutes to read a very common kanji, plus a few seconds for each word that matches. A whole JLPT set takes **hours**, so raise `min_sentences` or set `max_words_per_kanji` if you only want the most useful words.
+A common kanji can have more than 60 pages of words, and the tool waits a little between two actions. Count about two minutes to read a very common kanji, plus a few seconds for each word that matches. A whole JLPT set takes **hours**, so raise `min_sentences` or set `max_words_per_kanji` if you only want the most common words.
 
 Keep the computer awake while the tool works. You do not have to do everything at once: see below.
 
