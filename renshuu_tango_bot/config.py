@@ -7,8 +7,18 @@ import yaml
 
 from .textfile import read_text
 
-# The choices of "Filter words" on the kanji pages of renshuu.
-WORD_FILTERS = ("all", "n5", "n4", "n3", "n2", "n1", "common")
+# The "Filter words" menu of the kanji pages, with the texts of the site.
+WORD_FILTERS = {
+    "all": "(show all words)",
+    "n5": "N5",
+    "n4": "N4 and above",
+    "n3": "N3 and above",
+    "n2": "N2 and above",
+    "n1": "All JLPT levels",
+    "common": "Most common words",
+    "known": "Known?",
+    "unknown": "Words I don't know",
+}
 
 
 @dataclass

@@ -56,11 +56,9 @@ Windows may show a "Windows protected your PC" message because the program is no
 
    ```bat
    python -m venv .venv
-   .venv\Scripts\activate.bat
+   .venv/scripts/activate
    pip install -r requirements.txt
    ```
-
-   In PowerShell, the second line is `.venv\Scripts\Activate.ps1`.
 
 4. Start the tool:
 
@@ -77,14 +75,14 @@ When you run the executable, you will be prompted through a console going throug
 1. **Choose a configuration file.** A file window opens in `data\configs`. The tool then shows the settings it understood.
 2. **Choose a kanji set.** A file window opens in `data\kanji_sets`. The tool shows the kanji it recognized.
 3. **Confirm** the options.
-4. **Log in to renshuu** in the browser window that opens. The tool notices when you are logged in and takes over.
+4. **Log in to renshuu** in the browser window that opens. Your renshuu username, a Google account or an Apple account all work. The tool notices when you are logged in and takes over.
 5. **Let it work.** Leave the browser window alone. The console shows a log of every action: kanji, reading tab, page, word added. To pause, type `p` then Enter in the console.
 
 At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, words added, words already in the list, and size of the list. The console then stays open until you close it.
 
 If the list named in your configuration does not exist yet, the tool creates it: private, with an automatic description, and with 言葉 as its first word, because renshuu does not accept an empty list. If several of your lists have this name, the tool asks which one to use.
 
-For each kanji, the tool sets the "Filter words" menu of renshuu, then reads every page of every reading, irregular ones included. renshuu remembers the choice in this menu, so you will find it changed the next time you use the dictionary.
+For each kanji, the tool sets the "Filter words" menu of renshuu, then reads every page of every reading, irregular ones included. renshuu remembers the choice in this menu, so the tool notes yours at the start and puts it back at the end, or when you pause. If the tool stops because of a problem, or if you close it yourself, the menu keeps the choice of the tool.
 
 Words that are already in the list are left as they are. The tool never removes anything.
 
@@ -124,14 +122,28 @@ Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, r
 | --- | --- | --- |
 | `list_name` | `renshuu tango bot` | Word list that receives the words |
 | `min_sentences` | `2` | Minimum number of example sentences on renshuu |
-| `word_filter` | `all` | "Filter words" menu of renshuu: `all`, `n5` (N5 only), `n4` (N4 and above), `n3`, `n2`, `n1` (all JLPT levels) or `common` |
+| `word_filter` | `all` | Choice in the "Filter words" menu of renshuu, see below |
 | `include_word_types` | `[]` | Only these types, e.g. `["noun"]` |
 | `exclude_word_types` | `[]` | Never these types |
 | `max_word_length` | `0` | Maximum number of characters (0 = no limit) |
 | `max_words_per_kanji` | `0` | Keep the N words with the most sentences (0 = no limit) |
 | `dry_run` | `false` | Show the words without adding them |
 | `headless` | `false` | `true` hides the browser once you are logged in |
-| `delay_seconds` | `1.0` | Pause between two actions on the site (0.5 minimum) |
+| `delay_seconds` | `1.0` | Seconds between two pages of words, and between two added words (0.5 minimum) |
+
+`word_filter` accepts every choice of the renshuu menu:
+
+| Value | Choice on renshuu |
+| --- | --- |
+| `all` | (show all words) |
+| `n5` | N5 |
+| `n4` | N4 and above |
+| `n3` | N3 and above |
+| `n2` | N2 and above |
+| `n1` | All JLPT levels |
+| `common` | Most common words |
+| `known` | Known? |
+| `unknown` | Words I don't know |
 
 A word must meet all the criteria. Unknown settings are ignored, and missing or invalid ones use the default.
 
@@ -152,7 +164,7 @@ Contributions are very welcome, whether it is a bug fix, a new criterion or a be
 1. **Fork** this repository, then clone your fork:
 
    ```bat
-   git clone https://github.com/YOUR_USERNAME/renshuu-tango-bot.git
+   git clone https://github.com/adrienduque/renshuu-tango-bot.git
    cd renshuu-tango-bot
    ```
 
@@ -169,7 +181,7 @@ pip install -r requirements-dev.txt
 python build_exe.py
 ```
 
-The script first checks the environment. If Python is older than 3.10 or was installed without tcl/tk, or if a dependency is missing or too old, it says so and stops.
+The script first checks the environment. If Python is older than 3.10, or if a dependency is missing or too old, it says so and stops.
 
 It then creates, in `dist`:
 

@@ -12,8 +12,16 @@ list_name: "renshuu tango bot"
 # Minimum number of example sentences the word must have on renshuu.
 min_sentences: 2
 
-# "Filter words" menu of the kanji pages: all, n5, n4, n3, n2, n1 or common.
-# n5 = only N5 words, n4 = N4 and above, and so on. all = every word.
+# Choice in the "Filter words" menu of the kanji pages of renshuu:
+#   all     = (show all words)
+#   n5      = N5
+#   n4      = N4 and above
+#   n3      = N3 and above
+#   n2      = N2 and above
+#   n1      = All JLPT levels
+#   common  = Most common words
+#   known   = Known?
+#   unknown = Words I don't know
 word_filter: all
 
 # Only these word types / never these word types. The text is searched in the
@@ -36,6 +44,6 @@ dry_run: false
 # true = hide the browser once you are logged in.
 headless: false
 
-# Pause between two actions on the site, in seconds (0.5 minimum, to be kind to
-# the renshuu servers).
+# Pause between two pages of words, and between two added words, in seconds
+# (0.5 minimum, to be kind to the renshuu servers).
 delay_seconds: 1.0

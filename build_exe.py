@@ -33,11 +33,6 @@ def environment_problems():
         )
         return problems  # the packages cannot be checked with an old Python
 
-    try:
-        import tkinter  # noqa: F401
-    except ImportError:
-        problems.append("tkinter is missing: install Python again with its 'tcl/tk' option")
-
     from importlib import metadata
 
     for file in REQUIREMENTS:

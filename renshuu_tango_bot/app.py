@@ -13,6 +13,7 @@ from .config import ConfigError, load_config
 from .controls import Controls, PauseRequested
 from .dialogs import choose_file
 from .kanji_set import format_kanji, load_kanji_set, save_kanji_left
+from .log import log
 from .site import BrowserLost, LoggedOut, Site, SiteError
 
 
@@ -149,6 +150,7 @@ def work(site, config, kanji_file, kanji) -> None:
     print("Type p + Enter to pause: the tool saves the remaining kanji, then stops.")
     controls, summary = Controls(), Summary()
     start = time.monotonic()
+    stopped_by_problem = False
     try:
         add_words(site, kanji, list_id, config, controls, summary)
         result = "All done!"
@@ -156,10 +158,16 @@ def work(site, config, kanji_file, kanji) -> None:
         result = "Paused, as you asked."
     except (SiteError, BrowserLost, LoggedOut) as error:
         result = f"Stopped because of a problem: {error}."
+        stopped_by_problem = True
     duration = datetime.timedelta(seconds=round(time.monotonic() - start))
     left = [char for char in kanji if char not in summary.finished]
     left_file = save_kanji_left(kanji_file, left) if left else None
 
+    if not stopped_by_problem:
+        try:
+            site.restore_filter(config.word_filter)
+        except (SiteError, BrowserLost) as error:
+            log(f"Your word filter on renshuu could not be put back ({error})")
     size = None
     if summary.added and not config.dry_run:
         try:

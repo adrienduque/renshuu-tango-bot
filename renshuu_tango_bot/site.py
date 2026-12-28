@@ -8,17 +8,19 @@ changes.
 import functools
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
+from .browser import LoginBrowser, find_browser
+from .config import WORD_FILTERS
 from .log import log
 from .words import Word
 
 LOGIN_PAGE = "https://www.renshuu.org/index.php?page=user/login"
 HOME_PAGE = "https://app.renshuu.org/"
 NEW_LIST_PAGE = "index.php?page=custom/list_edit&booktype=vocab&action=new"
-BROWSERS = (("Microsoft Edge", "msedge"), ("Google Chrome", "chrome"))
 TIMEOUT_MS = 30_000
 
 # A new list needs at least one word. The same word is used to open the window
@@ -142,6 +144,12 @@ class WordList:
     words: int
 
 
+def _may_be_logged_in(address: str) -> bool:
+    """False on the login page and on the pages of Google or Apple."""
+    hosts = {urlsplit(page).hostname for page in (LOGIN_PAGE, HOME_PAGE)}
+    return urlsplit(address).hostname in hosts and "user/login" not in address
+
+
 def _site_action(method):
     """Turn the errors of Playwright into the ones of this file."""
 
@@ -161,37 +169,67 @@ class Site:
     def __init__(self, delay_seconds: float):
         self._delay = delay_seconds
         self._last_action = 0.0
-        self._channel = None
+        self._window = None  # the browser window in which the user logs in
+        self._program = None
         self._browser = None
         self._page = None
+        self._user_filter = None  # the choice found on the site
         self._playwright = sync_playwright().start()
 
     # --- Browser ---
 
     def open(self) -> str:
-        """Open a visible browser on the login page and return its name."""
-        problem = ""
-        for name, channel in BROWSERS:
+        """Open a browser window on the login page and return its name."""
+        found = find_browser()
+        if not found:
+            raise BrowserLost("Microsoft Edge or Google Chrome is needed, and neither was found")
+        name, self._program = found
+        self._window = LoginBrowser(self._program, LOGIN_PAGE)
+        return name
+
+    def wait_for_login(self) -> None:
+        """Wait until the user is logged in, then take control of the browser."""
+        while True:
+            addresses = self._window.addresses()
+            if addresses is None:
+                raise BrowserLost("the browser was closed before the login")
+            if any(_may_be_logged_in(address) for address in addresses) and self._connect():
+                return
+            time.sleep(1)
+
+    def _connect(self) -> bool:
+        """Take control if a tab is logged in to renshuu. If not, let go."""
+        try:
+            browser = self._playwright.chromium.connect_over_cdp(self._window.url)
+        except BrowserError:
+            return False  # closing or busy: the next check will tell
+        for page in browser.contexts[0].pages:
             try:
-                self._browser = self._playwright.chromium.launch(
-                    channel=channel, headless=False, args=["--start-maximized"]
-                )
-            except BrowserError as error:
-                problem = str(error).splitlines()[0]  # most often: not installed
-                continue
-            self._channel = channel
-            self._page = self._browser.new_context(no_viewport=True).new_page()
-            self._page.set_default_timeout(TIMEOUT_MS)
-            self._visit(LOGIN_PAGE)
-            return name
-        raise BrowserLost(
-            f"Microsoft Edge or Google Chrome is needed, and neither could be opened ({problem})"
-        )
+                if page.evaluate(IS_LOGGED_IN):
+                    self._browser, self._page = browser, page
+                    page.set_default_timeout(TIMEOUT_MS)
+                    return True
+            except BrowserError:
+                pass  # this page is changing or closing
+        browser.close()  # only disconnects: the window stays open
+        return False
+
+    def _close_window(self) -> None:
+        if not self._window:
+            return
+        try:
+            browser = self._playwright.chromium.connect_over_cdp(self._window.url)
+            browser.new_browser_cdp_session().send("Browser.close")
+        except Exception:  # already closed: this is what we want
+            pass
+        self._window.close()
+        self._window = None
 
     def is_closed(self) -> bool:
         return self._page is None or self._page.is_closed() or not self._browser.is_connected()
 
     def close(self) -> None:
+        self._close_window()
         for close in (self._browser and self._browser.close, self._playwright.stop):
             try:
                 if close:
@@ -201,11 +239,13 @@ class Site:
 
     def hide(self) -> bool:
         """Continue in an invisible browser. The session goes from one browser
-        to the other in memory: nothing is saved on the disk."""
+        to the other in memory."""
         visible, page = self._browser, self._page
         hidden = None
         try:
-            hidden = self._playwright.chromium.launch(channel=self._channel, headless=True)
+            hidden = self._playwright.chromium.launch(
+                executable_path=self._program, headless=True
+            )
             context = hidden.new_context(
                 storage_state=page.context.storage_state(),
                 viewport={"width": 1280, "height": 900},
@@ -218,13 +258,13 @@ class Site:
             if hidden:
                 hidden.close()
             return False
-        visible.close()
+        self._close_window()
         return True
 
     # --- Moving around ---
 
     def _wait_turn(self) -> None:
-        """Keep the pause chosen by the user between two actions."""
+        """Keep the pause chosen by the user between two pages or two words."""
         remaining = self._last_action + self._delay - time.monotonic()
         if remaining > 0:
             self._page.wait_for_timeout(remaining * 1000)
@@ -241,31 +281,6 @@ class Site:
                     raise
                 self._page.wait_for_timeout(2000)
 
-    def _logged_in_page(self):
-        for page in self._page.context.pages:
-            try:
-                if page.evaluate(IS_LOGGED_IN):
-                    return page
-            except BrowserError:
-                pass  # this page is changing or closing
-        return None
-
-    def wait_for_login(self) -> None:
-        """Wait until the user has logged in, in any tab of the browser."""
-        context = self._page.context
-        while True:
-            page = self._logged_in_page()
-            if page:
-                self._page = page
-                page.set_default_timeout(TIMEOUT_MS)
-                return
-            if not self._browser.is_connected() or not context.pages:
-                raise BrowserLost("the browser was closed before the login")
-            try:
-                context.pages[0].wait_for_timeout(1000)
-            except BrowserError:
-                time.sleep(1)
-
     @_site_action
     def go_home(self) -> None:
         """Open the home page. Also repairs a page left in an unknown state."""
@@ -279,7 +294,6 @@ class Site:
 
     def _run(self, script: str, argument, answer: str):
         """Run `script` and wait for the answer of the server to `answer`."""
-        self._wait_turn()
         with self._page.expect_response(lambda response: answer in response.url) as info:
             self._page.evaluate(script, argument)
         if not info.value.ok:
@@ -288,28 +302,45 @@ class Site:
 
     # --- Words of a kanji ---
 
-    @_site_action
-    def read_words(self, kanji: str, word_filter: str, checkpoint) -> list | None:
-        """Every word of every page of every reading, or None when renshuu has
-        no page for this kanji. `checkpoint` is called between two pages."""
+    def _open_kanji(self, kanji: str, word_filter: str) -> bool:
+        """Open the page of a kanji. Return False if renshuu does not have it."""
         # The menu does not exist yet for the first kanji: the site then uses
         # the last choice of the user, and the kanji must be opened again.
-        log(f"Opening the page of {kanji}")
         for _ in range(2):
+            self._wait_turn()
             self._run(OPEN_KANJI, [kanji, word_filter], "misc/lookup_kanji")
             try:
                 self._page.wait_for_function(KANJI_IS_READY, timeout=10_000)
             except BrowserError:
                 if self.is_closed() or not self._page.evaluate(IS_LOGGED_IN):
                     raise
-                return None
+                return False
+            shown_filter = self._page.locator("#kword_filter").input_value()
+            if self._user_filter is None:
+                self._user_filter = shown_filter
             if self._page.evaluate(SHOWN_KANJI) != kanji:
-                return None
-            if self._page.locator("#kword_filter").input_value() == word_filter:
-                break
-            log(f"Changing the word filter to: {word_filter}")
-        else:
-            raise SiteError("the word filter could not be changed")
+                return False
+            if shown_filter == word_filter:
+                return True
+            log(f"Changing the word filter to: {WORD_FILTERS.get(word_filter, word_filter)}")
+        raise SiteError("the word filter could not be changed")
+
+    @_site_action
+    def restore_filter(self, word_filter: str) -> None:
+        """Put back the word filter that the user had before `word_filter`."""
+        if self._user_filter in (None, word_filter):
+            return
+        log("Putting back your own word filter on renshuu")
+        if not self._open_kanji(FIRST_WORD[0], self._user_filter):
+            raise SiteError("the page of the kanji did not open")
+
+    @_site_action
+    def read_words(self, kanji: str, word_filter: str, checkpoint) -> list | None:
+        """Every word of every page of every reading, or None when renshuu has
+        no page for this kanji. `checkpoint` is called between two pages."""
+        log(f"Opening the page of {kanji}")
+        if not self._open_kanji(kanji, word_filter):
+            return None
 
         words = {}
         for tab in self._page.evaluate(LIST_TABS):
@@ -318,6 +349,7 @@ class Site:
             while page < pages:
                 checkpoint()
                 if page:
+                    self._wait_turn()
                     self._run(OPEN_TAB_PAGE, [tab["id"], page], "misc/lookup_kanji")
                     self._page.wait_for_function(TAB_PAGE_IS_READY, arg=[tab["id"], page])
                 content = self._page.evaluate(READ_TAB_PAGE, tab["id"])
@@ -333,6 +365,7 @@ class Site:
     # --- Lists ---
 
     def _open_add_window(self, word_id: str) -> None:
+        self._wait_turn()
         self._page.evaluate(CLOSE_ADD_WINDOW)
         self._run(OPEN_ADD_WINDOW, word_id, "misc/load_add")
         self._page.wait_for_selector(f"#load_add_modal #mark_check_{word_id}", state="attached")
