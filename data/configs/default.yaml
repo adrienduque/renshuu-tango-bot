@@ -24,6 +24,11 @@ min_sentences: 2
 #   unknown = Words I don't know
 word_filter: all
 
+# Some words exist with several kanji. renshuu marks the less usual ones with
+# "This is an alternate kanji form of this word", e.g. 不充分 instead of 不十分.
+# false = ignore them, even if they meet the other criteria. true = accept them.
+allow_alternate_kanji: false
+
 # Only these word types / never these word types. The text is searched in the
 # type shown by renshuu, e.g. ["noun", "adjective"]. Empty = no restriction.
 include_word_types: []

@@ -16,6 +16,7 @@ class Summary:
     finished: list = field(default_factory=list)
     words_read: int = 0
     words_matching: int = 0
+    alternates_ignored: int = 0
     added: int = 0
     already_present: int = 0
     failed: list = field(default_factory=list)
@@ -58,10 +59,13 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
             summary.failed.append(kanji)
             summary.finished.append(kanji)  # trying again would not help
             continue
-        chosen = select_words(words, config)
+        chosen, ignored = select_words(words, config)
         summary.words_read += len(words)
         summary.words_matching += len(chosen)
+        summary.alternates_ignored += len(ignored)
         log(f"{len(words)} words read for {kanji}, {len(chosen)} match your criteria")
+        for word in ignored:
+            log(f"Ignored, alternate kanji form: {word}")
 
         complete = True
         for word in chosen:

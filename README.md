@@ -78,7 +78,7 @@ When you run the executable, you will be prompted through a console going throug
 4. **Log in to renshuu** in the browser window that opens. Your renshuu username, a Google account or an Apple account all work. The tool notices when you are logged in and takes over.
 5. **Let it work.** Leave the browser window alone. The console shows a log of every action: kanji, reading tab, page, word added. To pause, type `p` then Enter in the console.
 
-At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, words added, words already in the list, and size of the list. The console then stays open until you close it.
+At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, alternate forms ignored, words added, words already in the list, and size of the list. The console then stays open until you close it.
 
 If the list named in your configuration does not exist yet, the tool creates it: private, with an automatic description, and with 言葉 as its first word, because renshuu does not accept an empty list. If several of your lists have this name, the tool asks which one to use.
 
@@ -144,6 +144,8 @@ Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, r
 | `common` | Most common words |
 | `known` | Known? |
 | `unknown` | Words I don't know |
+
+Some words can be written with several kanji. renshuu marks the less usual ones with "This is an alternate kanji form of this word", for example 不充分 instead of 不十分. By default, the tool ignores them even if they meet the other criteria, and lists them in the log. It does not add the usual form in their place: this form is added when you process one of its own kanji, if it meets your criteria.
 
 A word must meet all the criteria. Unknown settings are ignored, and missing or invalid ones use the default.
 

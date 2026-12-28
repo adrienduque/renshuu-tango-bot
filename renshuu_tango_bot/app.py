@@ -183,6 +183,8 @@ def work(site, config, kanji_file, kanji) -> None:
     print(f"  Kanji finished: {len(summary.finished)}/{len(kanji)}")
     print(f"  Words read: {summary.words_read}")
     print(f"  Words matching your criteria: {summary.words_matching}")
+    if not config.allow_alternate_kanji:
+        print(f"  Alternate kanji forms ignored: {summary.alternates_ignored}")
     print(f"  Words {'that would be added' if config.dry_run else 'added'}: {summary.added}")
     print(f"  Words already in the list: {summary.already_present}")
     if summary.failed:

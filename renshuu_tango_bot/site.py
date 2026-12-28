@@ -75,7 +75,7 @@ TAB_PAGE_IS_READY = """
 """
 
 # The title of a word is "会/かい", or only "たまたま" when the word is usually
-# written in kana.
+# written in kana. A note says when the kanji are not the usual ones.
 READ_TAB_PAGE = """
 tabId => {
   const tab = document.getElementById(tabId);
@@ -90,6 +90,7 @@ tabId => {
       reading: reading.trim(),
       sentences: count ? Number(count[1].replace(/\\D/g, '')) : 0,
       word_type: text(box.querySelector('.dgrey')),
+      alternate: /alternate kanji/i.test(text(box.querySelector('.sett_hint'))),
     };
   });
   const menu = tab.querySelector('.pager select');

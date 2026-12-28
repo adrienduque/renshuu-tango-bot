@@ -28,6 +28,7 @@ class Config:
     list_name: str = "renshuu tango bot"
     min_sentences: int = 2
     word_filter: str = "all"
+    allow_alternate_kanji: bool = False
     include_word_types: list = field(default_factory=list)
     exclude_word_types: list = field(default_factory=list)
     max_word_length: int = 0
@@ -84,6 +85,7 @@ _CHECKS = {
     "list_name": _text,
     "min_sentences": _count,
     "word_filter": _filter,
+    "allow_alternate_kanji": _flag,
     "include_word_types": _texts,
     "exclude_word_types": _texts,
     "max_word_length": _count,
