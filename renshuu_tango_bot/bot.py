@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass, field
 
 from .config import Config
-from .logging_config import NEW_BLOCK
+from .logging_config import GREEN, NEW_BLOCK, ORANGE, RED, colors
 from .site import SiteError
 from .words import Word, select_words
 
@@ -25,9 +25,12 @@ class Summary:
     failed: list = field(default_factory=list)
 
 
-def _log_word(action: str, word: Word, level: int = logging.INFO, reason: str = "") -> None:
-    """One aligned line per word. The word is last: its width varies the most."""
-    logger.log(level, "%-22s : (%5d sentences) %s%s", action, word.sentences, word, reason)
+# One aligned line per word. The word is last: its width varies the most.
+WORD_LINE = "%-22s : (%5d sentences) %s"
+
+
+def _log_word(action: str, word: Word) -> None:
+    logger.info(WORD_LINE, action, word.sentences, word)
 
 
 def _twice(site, action):
@@ -35,7 +38,7 @@ def _twice(site, action):
     try:
         return action()
     except SiteError as error:
-        logger.warning("Problem with the site (%s): trying again", error)
+        logger.warning("Problem with the site (%s): trying again", error, extra=colors(RED))
         site.go_home()
         return action()
 
@@ -49,14 +52,17 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
     for number, kanji in enumerate(kanji_list, 1):
         controls.checkpoint()
         logger.info(
-            "--- Moving to kanji %d/%d: %s ---", number, len(kanji_list), kanji, extra=NEW_BLOCK
+            "--- Moving to kanji %d/%d: %s ---", number, len(kanji_list), kanji,
+            extra=NEW_BLOCK | colors(ORANGE, ORANGE),
         )
         try:
             words = _twice(
                 site, lambda: site.read_words(kanji, config.word_filter, controls.checkpoint)
             )
         except SiteError as error:
-            logger.error("The words of %s could not be read (%s)", kanji, error)
+            logger.error(
+                "The words of %s could not be read (%s)", kanji, error, extra=colors(None, RED)
+            )
             summary.failed.append(kanji)
             failures_in_a_row += 1
             if failures_in_a_row == MAX_FAILURES_IN_A_ROW:
@@ -73,7 +79,8 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
         summary.words_matching += len(chosen)
         summary.alternates_ignored += len(ignored)
         logger.info(
-            "%d words read for %s, %d match your criteria", len(words), kanji, len(chosen)
+            "%d words read for %s, %d match your criteria", len(words), kanji, len(chosen),
+            extra=colors(ORANGE, None, GREEN),
         )
         for word in ignored:
             _log_word("Alternate form ignored", word)
@@ -91,7 +98,10 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
             except SiteError as error:
                 complete = False
                 summary.failed.append(word.written)
-                _log_word("Word not added", word, logging.ERROR, f" ({error})")
+                logger.error(
+                    f"{WORD_LINE} (%s)", "Word not added", word.sentences, word, error,
+                    extra=colors(RED, None, None, RED),
+                )
                 failures_in_a_row += 1
                 if failures_in_a_row == MAX_FAILURES_IN_A_ROW:
                     raise

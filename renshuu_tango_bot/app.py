@@ -14,7 +14,16 @@ from .config import ConfigError, load_config, list_label
 from .controls import Controls, PauseRequested
 from .dialogs import choose_file
 from .kanji_set import format_kanji, load_kanji_set, save_kanji_left
-from .logging_config import NEW_BLOCK, setup_logging, show_time_in_console
+from .logging_config import (
+    GRAY,
+    GREEN,
+    NEW_BLOCK,
+    ORANGE,
+    RED,
+    colors,
+    setup_logging,
+    show_time_in_console,
+)
 from .site import BrowserLost, LoggedOut, Site, SiteError, same_name
 
 logger = logging.getLogger(__name__)
@@ -163,7 +172,10 @@ def work(site, config, kanji_file, kanji) -> None:
             )
 
     title("6. Adding words")
-    logger.info("Type p + Enter to pause: the tool saves the remaining kanji, then stops.")
+    logger.info(
+        "Type %s to pause: the tool saves the remaining kanji, then stops.", "p + Enter",
+        extra=colors(ORANGE),
+    )
     show_time_in_console(True)
     controls, summary = Controls(), Summary()
     start = time.monotonic()
@@ -196,31 +208,35 @@ def work(site, config, kanji_file, kanji) -> None:
 
     show_time_in_console(False)
     title("Summary")
-    logger.log(logging.ERROR if stopped_by_problem else logging.INFO, result)
+    if stopped_by_problem:
+        logger.error("%s", result, extra=colors(RED))
+    else:
+        logger.info(result)
     rows = [
-        ("Kanji set", kanji_file.name),
-        ("Duration", duration),
-        ("Kanji finished", f"{len(summary.finished)}/{len(kanji)}"),
-        ("Words read", summary.words_read),
-        ("Words matching your criteria", summary.words_matching),
+        ("Kanji set", kanji_file.name, None),
+        ("Duration", duration, None),
+        ("Kanji finished", f"{len(summary.finished)}/{len(kanji)}", None),
+        ("Words read", summary.words_read, None),
+        ("Words matching your criteria", summary.words_matching, ORANGE),
+    ]
+    rows += [
+        ("Words that would be added" if config.dry_run else "Words added", summary.added, GREEN),
+        ("Words already in the list", summary.already_present, GRAY),
     ]
     if not config.allow_alternate_kanji:
-        rows.append(("Alternate kanji forms ignored", summary.alternates_ignored))
-    rows += [
-        ("Words that would be added" if config.dry_run else "Words added", summary.added),
-        ("Words already in the list", summary.already_present),
-    ]
+        rows.append(("Alternate kanji forms ignored", summary.alternates_ignored, GRAY))
     if summary.failed:
-        rows.append(("Not done", ", ".join(summary.failed)))
+        rows.append(("Not done", ", ".join(summary.failed), RED))
     if size is not None:
-        rows.append(("List", list_label(config)))
-        rows.append(("Size of the list", f"{target.words} -> {size} words"))
-    for name, value in rows:
-        logger.info("  %-29s: %s", name, value)
+        rows.append(("List", list_label(config), None))
+        rows.append(("Size of the list", f"{target.words} -> {size} words", None))
+    for name, value, color in rows:
+        logger.info("  %-29s: %s", name, value, extra=colors(None, color))
     if left_file:
         action = "File updated" if left_file == kanji_file else "New file created"
         logger.info(
-            "%s with the %d remaining kanji: %s", action, len(left), left_file, extra=NEW_BLOCK
+            "%s", f"{action} with the {len(left)} remaining kanji: {left_file}",
+            extra=NEW_BLOCK | colors(GREEN),
         )
         logger.info("To continue, start the tool again and choose this file as the kanji set.")
     controls.wait_for_enter("You can now close this window safely (or press Enter).")
@@ -264,7 +280,8 @@ def main() -> None:
     except Exception as error:  # keep the window open so the message can be read
         code = 1
         logger.error(
-            "Something went wrong: %s", error or type(error).__name__, extra=NEW_BLOCK
+            "Something went wrong: %s", error or type(error).__name__,
+            extra=NEW_BLOCK | colors(RED),
         )
         logger.debug("Details of the problem", exc_info=True)
         try:

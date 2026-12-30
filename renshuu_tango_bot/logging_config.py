@@ -4,8 +4,12 @@ Every module writes with its own `logging.getLogger(__name__)`.
 """
 
 import logging
+import re
 import sys
 from logging.handlers import RotatingFileHandler
+
+import pywintypes
+import win32console
 
 from . import paths
 
@@ -27,8 +31,56 @@ TIMED_CONSOLE_FORMAT = "[%(asctime)s] %(message)s"
 NEW_BLOCK = {"new_block": True}
 
 
+# Colors available for the logs, as numbers of the 256-color palette.
+ORANGE = 208
+GREEN = 77
+GRAY = 245
+RED = 203
+
+ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004  # Windows then understands colors
+
+
+def colors(*values) -> dict:
+    """One color, or None, for each value of the message. Only in the console.
+
+    Usage: logger.info("%s and %s", first, second, extra=colors(None, GREEN))
+    """
+    return {"colors": values}
+
+
+def _color_values(message: str, values: tuple) -> str:
+    """Put the colors around the %d, %s... of a message."""
+    remaining = iter(values)
+
+    def add_color(match):
+        color = next(remaining, None)
+        return match[0] if color is None else f"\x1b[38;5;{color}m{match[0]}\x1b[0m"
+
+    return re.sub(r"%[-\d]*[ds]", add_color, message)
+
+
+def _enable_colors() -> bool:
+    """Ask the Windows console to show colors. False if it cannot."""
+    if not sys.stdout.isatty():
+        return False
+    try:
+        console = win32console.GetStdHandle(win32console.STD_OUTPUT_HANDLE)
+        console.SetConsoleMode(console.GetConsoleMode() | ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+    except pywintypes.error:
+        return False
+    return True
+
+
 class ConsoleFormatter(logging.Formatter):
-    """Adds an empty line before the messages that start a new block."""
+    """Adds the colors, and an empty line before the messages that start a new
+    block."""
+
+    has_colors = False  # decided once, by `setup_logging`
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        if self.has_colors and hasattr(record, "colors"):
+            record.message = _color_values(record.msg, record.colors) % record.args
+        return super().formatMessage(record)
 
     def format(self, record: logging.LogRecord) -> str:
         text = super().format(record)
@@ -70,6 +122,7 @@ def setup_logging() -> None:
     root.setLevel(logging.WARNING)  # for the libraries
     logging.getLogger(__package__).setLevel(logging.DEBUG)
 
+    ConsoleFormatter.has_colors = _enable_colors()
     root.addHandler(_console_handler())
     try:
         root.addHandler(_file_handler())
