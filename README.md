@@ -188,11 +188,16 @@ Contributions are very welcome, whether it is a bug fix, a new criterion or a be
 
 ### Building the release
 
-In the activated virtual environment:
+In the activated virtual environment (see [Contributing](#contributing)), install the build dependencies once:
 
 ```bat
 pip install -r requirements-dev.txt
-python build_exe.py
+```
+
+Then double-click `build.bat`, or run it in a terminal:
+
+```bat
+.\build.bat
 ```
 
 The script first checks the environment. If Python is older than 3.10, or if a dependency is missing or too old, it says so and stops.
