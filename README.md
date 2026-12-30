@@ -8,6 +8,24 @@ You choose which words are worth adding through your own filter configuration, a
 
 > This is an unofficial fan project. It is not affiliated with renshuu or Kanji Dojo. Please read [Being fair to renshuu](#being-fair-to-renshuu) before you use it.
 
+## Screenshots
+### Starting the tool
+<img width="876" height="1276" alt="image" src="https://github.com/user-attachments/assets/d525dc47-6ce9-4099-bd06-41f18e26b900" />
+
+### Complete kanji search
+<img width="687" height="529" alt="image" src="https://github.com/user-attachments/assets/6a579f26-6969-4e80-a04a-6c66f9705a1e" />
+
+### Exiting the tool mid-search with the pause function (p + Enter)
+<img width="1078" height="424" alt="image" src="https://github.com/user-attachments/assets/abdebe3e-1081-4482-833c-0157d617d593" />
+
+### My own results
+<img width="500" alt="image" src="https://github.com/user-attachments/assets/76a925fc-6127-4bd3-bfc5-dbf677cd8b92" />
+
+This is all the words I found relevant to study from N5 to N2 kanjis. I will gradually add N1 words when I learn each corresponding kanji.
+
+(頑張ります。。。)
+
+
 ## Why this tool?
 
 I basically wanted to learn more about Japanese through reading, but instead of reading books, I quizz myself on example phrases available with renshuu pro. On renshuu, I have a specific word list and schedule that exclusively makes me read sentences that contains words I added. Then I had the idea to combine this method with [Kanji Dojo](https://github.com/syt0r/Kanji-Dojo) for picking the words : as soon as I learn a new Kanji on Kanji Dojo, I add every relevant word containing that kanji in my list.
