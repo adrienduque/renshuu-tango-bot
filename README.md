@@ -85,7 +85,7 @@ When you run the executable, you will be prompted through a console with these s
 
 At the end, or when you pause, the tool shows a summary: duration, kanji finished, words read, alternate forms ignored, words added, words already in the list, and size of the list. The console then stays open until you close it.
 
-If the list named in your configuration does not exist yet, the tool creates it: private, with an automatic description, and with 言葉 as its first word, because renshuu does not accept an empty list. If several of your lists have this name, the tool asks which one to use.
+If the list named in your configuration does not exist yet, the tool creates it: private, with an automatic description, and with 言葉 as its first word, because renshuu does not accept an empty list. If several of your lists have this name, the tool asks which one to use, unless `list_set` tells it which set to look in.
 
 For each kanji, the tool sets the "Filter words" menu of renshuu, then reads every page of every reading, irregular ones included. renshuu remembers the choice in this menu, so the tool notes yours at the start and puts it back at the end, or when you pause. If the tool stops because of a problem, or if you close it yourself, the menu keeps the choice of the tool.
 
@@ -126,6 +126,7 @@ Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, r
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `list_name` | `renshuu tango bot` | Word list that receives the words |
+| `list_set` | (empty) | Set that contains this list, see below |
 | `min_sentences` | `2` | Minimum number of example sentences on renshuu |
 | `word_filter` | `all` | Choice in the "Filter words" menu of renshuu, see below |
 | `include_word_types` | `[]` | Only these types, e.g. `["noun"]` |
@@ -135,6 +136,10 @@ Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, r
 | `dry_run` | `false` | Show the words without adding them |
 | `headless` | `false` | `true` hides the browser once you are logged in |
 | `delay_seconds` | `1.0` | Seconds between two pages of words, and between two added words (0.5 minimum) |
+
+If you organize your lists in sets, write the name of the set in `list_set`. The tool then only looks for `list_name` in this set, so lists with the same name in other sets are never a problem. If the list does not exist, it is created in this set, and if the set does not exist either, it is created too.
+
+If `list_set` is empty, the tool looks in all your sets, and a new list is created outside of any set. To only use lists that are not in a set, write `"(Assorted Lists)"`, which is the name renshuu gives them.
 
 `word_filter` accepts every choice of the renshuu menu:
 

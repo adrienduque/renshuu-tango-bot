@@ -26,6 +26,7 @@ class Config:
     """Every setting, with the default used when a file does not provide it."""
 
     list_name: str = "renshuu tango bot"
+    list_set: str = ""
     min_sentences: int = 2
     word_filter: str = "all"
     allow_alternate_kanji: bool = False
@@ -47,6 +48,10 @@ def _text(value):
     if isinstance(value, (bool, list, dict)) or value is None or not str(value).strip():
         raise ValueError("expected some text")
     return str(value).strip()
+
+
+def _optional_text(value):
+    return "" if value is None or value == "" else _text(value)
 
 
 def _flag(value):
@@ -83,6 +88,7 @@ def _filter(value):
 
 _CHECKS = {
     "list_name": _text,
+    "list_set": _optional_text,
     "min_sentences": _count,
     "word_filter": _filter,
     "allow_alternate_kanji": _flag,
@@ -122,3 +128,9 @@ def load_config(path: Path):
         if item.name not in data:
             warnings.append(f"'{item.name}' is missing: using {getattr(config, item.name)!r}.")
     return config, warnings
+
+
+def list_label(config) -> str:
+    """How the target list of the configuration is shown to the user."""
+    label = f"'{config.list_name}'"
+    return f"{label} in the set '{config.list_set}'" if config.list_set else label

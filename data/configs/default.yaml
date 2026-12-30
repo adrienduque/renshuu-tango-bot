@@ -7,6 +7,12 @@
 # does not exist.
 list_name: "renshuu tango bot"
 
+# Name of the renshuu set that contains this list. If the set does not exist, it
+# is created with the list. Lists with the same name in other sets are ignored.
+# Empty = look in every set, and create the list outside of any set.
+# "(Assorted Lists)" = only look at the lists that are not in a set.
+list_set: ""
+
 # --- Which words should be added? A word must meet ALL the criteria below. ---
 
 # Minimum number of example sentences the word must have on renshuu.

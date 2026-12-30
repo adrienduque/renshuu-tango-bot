@@ -7,6 +7,7 @@ changes.
 
 import functools
 import time
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -109,9 +110,10 @@ OPEN_ADD_WINDOW = """
 id => loadAdd(document.querySelector('#dict_rel_words') || document.body, id, 'vocab')
 """
 
+# The same window also shows the schedules of the user: they have no such box.
 READ_LISTS = """
-() => [...document.querySelectorAll('#load_add_modal [id^="clesson_"]')].map(row => {
-  const box = row.querySelector('[id^="mark_ccheck_"]');
+() => [...document.querySelectorAll('#load_add_modal [id^="mark_ccheck_"]')].map(box => {
+  const row = box.closest('[id^="clesson_"]');
   const name = row.querySelector('.tlnk');
   const group = document.querySelector(
     `#load_add_modal .la_parent[data-sid="${row.dataset.sid}"] > u`);
@@ -119,10 +121,18 @@ READ_LISTS = """
     id: row.id.slice('clesson_'.length),
     name: name ? name.textContent.trim() : '',
     group: group ? group.textContent.trim() : '(no group)',
-    words: box ? Number(box.dataset.tcount) || 0 : 0,
+    words: Number(box.dataset.tcount) || 0,
   };
 })
 """
+
+
+READ_SETS = """
+() => [...document.querySelectorAll('#grouping option')]
+  .map(option => ({value: option.value, name: option.textContent.trim()}))
+"""
+NEW_SET = "_newgroup"
+NO_SET = "(Assorted Lists)"  # how renshuu calls the lists that are not in a set
 
 
 class SiteError(Exception):
@@ -143,6 +153,13 @@ class WordList:
     name: str
     group: str
     words: int
+
+
+def same_name(first: str, second: str) -> bool:
+    def normal(name):
+        return " ".join(unicodedata.normalize("NFKC", name).split()).casefold()
+
+    return normal(first) == normal(second)
 
 
 def _may_be_logged_in(address: str) -> bool:
@@ -395,14 +412,30 @@ class Site:
         self._page.evaluate(CLOSE_ADD_WINDOW)
         return missing
 
+    def _choose_set(self, set_name: str) -> None:
+        """In the form of a new list, choose a set, or ask for a new one."""
+        page = self._page
+        page.check("#groupdiv_check")
+        for option in page.evaluate(READ_SETS):
+            if option["value"] != NEW_SET and same_name(option["name"], set_name):
+                log(f"Choosing the set: {option['name']}")
+                page.select_option("#grouping", value=option["value"])
+                return
+        log(f"Creating the set: {set_name}")
+        page.select_option("#grouping", value=NEW_SET)
+        page.fill("#custom_form input[name=newgroup_title]", set_name)
+
     @_site_action
-    def create_list(self, name: str, description: str) -> None:
-        """Create a private list that contains one first word."""
+    def create_list(self, name: str, set_name: str, description: str) -> None:
+        """Create a private list that contains one first word, in a set if
+        `set_name` is not empty."""
         page = self._page
         log(f"Creating the private list: {name}")
         self._wait_turn()
         self._visit(HOME_PAGE + NEW_LIST_PAGE)
         page.fill("#custom_form input[name=title]", name)
+        if set_name and not same_name(set_name, NO_SET):
+            self._choose_set(set_name)
         page.fill("#custom_form textarea[name=description]", description)
         page.check("#lprivacy")
         log(f"Adding its first word: {FIRST_WORD}")
