@@ -109,7 +109,7 @@ Keep the computer awake while the tool works. You do not have to do everything a
 
 Type `p` then Enter in the console. The tool finishes its current action, saves the kanji that are not finished in a new file, including the one in progress, and stops. The summary gives the name of this file, and a message tells you when you can close the window.
 
-The new file is next to the original one and has the same name followed by `_kanjis_left`: pausing `N5.txt` creates `N5_kanjis_left.txt`. If this file already exists, it is replaced.
+The new file is next to the original one and has the same name followed by `_kanjis_left`: pausing `N5.txt` creates `N5_kanjis_left.txt`. If this file already exists, it is replaced. If you pause again while working from `N5_kanjis_left.txt`, this same file is updated with the kanji that still remain.
 
 To continue, start the tool again and choose this new file as the kanji set. The kanji that was interrupted is read again, and its words that are already in the list are left as they are.
 

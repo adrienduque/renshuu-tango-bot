@@ -43,11 +43,18 @@ def load_kanji_set(path: Path):
 def format_kanji(kanji: list) -> str:
     """Rows of 30 kanji, for the console and for the files."""
     return "\n".join(" ".join(kanji[i : i + 30]) for i in range(0, len(kanji), 30))
-
-
+ 
+ 
+LEFT_SUFFIX = "_kanjis_left"
+ 
+ 
 def save_kanji_left(original: Path, kanji: list) -> Path:
-    """Write the remaining kanji next to the set they come from. The new file
-    is a normal set, that the user can choose the next time."""
-    path = original.with_name(f"{original.stem}_kanjis_left.txt")
+    """Write the remaining kanji next to the set they come from. The file is a
+    normal set, that the user can choose the next time. If the set was already
+    a file of remaining kanji, it is replaced."""
+    if original.stem.endswith(LEFT_SUFFIX):
+        path = original
+    else:
+        path = original.with_name(f"{original.stem}{LEFT_SUFFIX}.txt")
     path.write_text(format_kanji(kanji) + "\n", encoding="utf-8")
     return path

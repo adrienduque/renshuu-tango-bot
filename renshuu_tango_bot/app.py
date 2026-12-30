@@ -192,7 +192,8 @@ def work(site, config, kanji_file, kanji) -> None:
     if size is not None:
         print(f"  Size of the list '{target.name}': {target.words} -> {size} words")
     if left_file:
-        print(f"\nNew file created with the {len(left)} remaining kanji: {left_file}")
+        action = "File updated" if left_file == kanji_file else "New file created"
+        print(f"\n{action} with the {len(left)} remaining kanji: {left_file}")
         print("To continue, start the tool again and choose this file as the kanji set.")
     controls.wait_for_enter("\nYou can now close this window safely (or press Enter).")
 
