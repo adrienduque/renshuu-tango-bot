@@ -121,6 +121,8 @@ The file is also created when the tool stops because of a problem, such as a los
 
 This tool automates a website made by a very small team. On 27 December 2026, the [renshuu terms](https://www.renshuu.org/eula) did not mention automation, but they let renshuu decide what is a misuse of the site. Keep the pause between actions, do not run several copies at once, and stop using the tool if renshuu asks you to. You use it at your own risk.
 
+To keep the load on the website a little lower, the tool also remembers the words it has already handled since you started it. For example, 会話 appears on the page of 会 and on the page of 話: once the tool has handled it with the first kanji, it skips it with the second one instead of asking renshuu again.
+
 ## Configuration
 
 Each `.yaml` file in `data\configs` is one configuration. Copy `default.yaml`, rename it, and edit it with any text editor.
