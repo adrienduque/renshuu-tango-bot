@@ -44,6 +44,8 @@ renshuu-tango-bot
     `-- kanji_sets    your kanji sets (.txt)
 ```
 
+A folder `logs` appears next to them at the first start. Anything appearing in the console is logged here in temporary files. The logs never contain your password, but they do contain the names of your lists and sets.
+
 Keep the folder `data` next to the program: it does not start without it.
 
 Windows may show a "Windows protected your PC" message because the program is not signed. If you downloaded it from this repository and trust it, click **More info > Run anyway**, or use option B.
@@ -167,7 +169,7 @@ Write the kanji one after the other, with or without spaces and line breaks. Dup
 
 ## If something stops working
 
-The tool depends on the pages of renshuu, so it can break when the website changes. Everything that knows these pages is in `renshuu_tango_bot/site.py`. Please open an issue with the message you see, or send a fix!
+The tool depends on the pages of renshuu, so it can break when the website changes. Everything that knows these pages is in `renshuu_tango_bot/site.py`. Please open an issue with the message you see and the end of the log file, or send a fix!
 
 ## Contributing
 

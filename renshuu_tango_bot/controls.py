@@ -1,7 +1,12 @@
 """The keyboard while words are being added: p + Enter pauses the tool."""
 
+import logging
 import sys
 import threading
+
+from .logging_config import NEW_BLOCK
+
+logger = logging.getLogger(__name__)
 
 
 class PauseRequested(Exception):
@@ -23,7 +28,7 @@ class Controls:
                 return
             if line.strip().lower() == "p":
                 self._pause = True
-                print("Pausing after the current action...", flush=True)
+                logger.info("Pausing after the current action...")
 
     def checkpoint(self):
         """Called between two actions; raise PauseRequested after p."""
@@ -33,6 +38,6 @@ class Controls:
     def wait_for_enter(self, message: str):
         """Final prompt. The listening thread owns the keyboard, so ask it."""
         self._finishing = True
-        print(message, flush=True)
+        logger.info(message, extra=NEW_BLOCK)
         while self._thread.is_alive():
             self._thread.join(0.5)

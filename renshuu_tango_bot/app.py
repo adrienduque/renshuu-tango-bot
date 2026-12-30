@@ -1,7 +1,9 @@
 """The console interface: questions, checks, then the main loop."""
 
 import datetime
+import logging
 import os
+import platform
 import sys
 import time
 from dataclasses import asdict
@@ -12,17 +14,27 @@ from .config import ConfigError, load_config, list_label
 from .controls import Controls, PauseRequested
 from .dialogs import choose_file
 from .kanji_set import format_kanji, load_kanji_set, save_kanji_left
-from .log import log
+from .logging_config import NEW_BLOCK, setup_logging, show_time_in_console
 from .site import BrowserLost, LoggedOut, Site, SiteError, same_name
+
+logger = logging.getLogger(__name__)
 
 
 class Cancelled(Exception):
     """The user chose to leave before the tool started adding words."""
 
 
+def ask(question: str) -> str:
+    """Ask in the console. The question and the answer are also in the log file."""
+    logger.info(question)
+    answer = input("> ").strip()
+    logger.debug("Answer: %r", answer)
+    return answer
+
+
 def ask_yes_no(question: str, default: bool = True) -> bool:
     while True:
-        answer = input(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+        answer = ask(f"{question} [{'Y/n' if default else 'y/N'}]").lower()
         if not answer:
             return default
         if answer in ("y", "yes"):
@@ -32,20 +44,21 @@ def ask_yes_no(question: str, default: bool = True) -> bool:
 
 
 def title(text: str) -> None:
-    print(f"\n--- {text} ---")
+    logger.info("===== %s =====", text, extra=NEW_BLOCK)
 
 
 def pick(message: str, folder, description: str, extensions: tuple):
     """Open the file window until a file of the right type is chosen."""
     while True:
-        print(f"{message} (a window opens)...")
+        logger.info("%s (a window opens)...", message)
         path = choose_file(message, folder, description, extensions)
         if path is None:
             if not ask_yes_no("No file chosen. Try again?"):
                 raise Cancelled
         elif path.suffix.lower() not in extensions:
-            print(f"Only {' / '.join(extensions)} files are accepted.")
+            logger.warning("Only %s files are accepted.", " / ".join(extensions))
         else:
+            logger.info("File chosen: %s", path)
             return path
 
 
@@ -56,13 +69,12 @@ def choose_config():
         try:
             config, warnings = load_config(path)
         except ConfigError as error:
-            print(error)
+            logger.error(error)
             continue
-        print(f"\n{path.name}")
         for name, value in asdict(config).items():
-            print(f"  {name}: {value}")
+            logger.info("  %-22s: %s", name, value)
         for warning in warnings:
-            print(f"  ! {warning}")
+            logger.warning(warning)
         return config
 
 
@@ -73,27 +85,32 @@ def choose_kanji():
         try:
             kanji, discarded = load_kanji_set(path)
         except (OSError, UnicodeDecodeError) as error:
-            print(f"This file cannot be read: {error}")
+            logger.error("This file cannot be read: %s", error)
             continue
         if discarded:
-            print("Ignored, not kanji: " + " ".join(discarded))
+            logger.warning("Ignored, not kanji: %s", " ".join(discarded))
         if not kanji:
-            print(f"{path.name} contains no kanji. Add some, or choose another file.")
+            logger.warning(
+                "%s contains no kanji. Add some, or choose another file.", path.name
+            )
             continue
-        print(f"\n{path.name}: {len(kanji)} kanji")
-        print(format_kanji(kanji))
+        logger.info("%s: %d kanji", path.name, len(kanji), extra=NEW_BLOCK)
+        for row in format_kanji(kanji).splitlines():
+            logger.info("  %s", row)
         return path, kanji
 
 
 def log_in(site) -> None:
     title("4. renshuu account")
-    print("A browser opens on renshuu. Please log in there, on the page of renshuu.")
-    print("This tool never asks for your password, and does not read or save it.")
+    logger.info("A browser opens on renshuu. Please log in there, on the page of renshuu.")
+    logger.info("This tool never asks for your password, and does not read or save it.")
     browser = site.open()
-    print(f"Waiting for your login in {browser}...")
+    logger.info("Waiting for your login in %s...", browser)
     site.wait_for_login()
     site.go_home()
-    print("You are logged in: the tool takes over. Please leave the browser window alone.")
+    logger.info(
+        "You are logged in: the tool takes over. Please leave the browser window alone."
+    )
 
 
 def choose_list(lists, config):
@@ -106,11 +123,11 @@ def choose_list(lists, config):
     ]
     if len(found) < 2:
         return found[0] if found else None
-    print(f"Several lists are called {list_label(config)}:")
+    logger.info("Several lists are called %s:", list_label(config))
     for number, item in enumerate(found, 1):
-        print(f"  {number}. {item.group} > {item.name} ({item.words} words)")
+        logger.info("  %d. %s > %s (%d words)", number, item.group, item.name, item.words)
     while True:
-        answer = input("Number of the list to use: ").strip()
+        answer = ask("Number of the list to use:")
         if answer.isdecimal() and 1 <= int(answer) <= len(found):
             return found[int(answer) - 1]
 
@@ -120,15 +137,15 @@ def find_or_create_list(site, config):
     title("5. Word list")
     target = choose_list(site.word_lists(), config)
     if target is None:
-        print(f"You have no word list called {list_label(config)}.")
+        logger.info("You have no word list called %s.", list_label(config))
         if config.dry_run:
-            print("Dry run: it is not created.")
+            logger.info("Dry run: it is not created.")
             return None
         site.create_list(config.list_name, config.list_set, f"List generated by {APP_NAME}")
         target = choose_list(site.word_lists(), config)
         if target is None:
             raise SiteError("the list was not created. Please create it on renshuu, then try again")
-    print(f"Using the list '{target.name}' in {target.group} ({target.words} words).")
+    logger.info("Using the list '%s' in %s (%d words).", target.name, target.group, target.words)
     return target
 
 
@@ -139,12 +156,15 @@ def work(site, config, kanji_file, kanji) -> None:
     list_id = target.id if target else None
     if config.headless:
         if site.hide():
-            print("The browser is now hidden.")
+            logger.info("The browser is now hidden.")
         else:
-            print("The browser could not be hidden: continuing with the visible one.")
+            logger.warning(
+                "The browser could not be hidden: continuing with the visible one."
+            )
 
     title("6. Adding words")
-    print("Type p + Enter to pause: the tool saves the remaining kanji, then stops.")
+    logger.info("Type p + Enter to pause: the tool saves the remaining kanji, then stops.")
+    show_time_in_console(True)
     controls, summary = Controls(), Summary()
     start = time.monotonic()
     stopped_by_problem = False
@@ -155,6 +175,7 @@ def work(site, config, kanji_file, kanji) -> None:
         result = "Paused, as you asked."
     except (SiteError, BrowserLost, LoggedOut) as error:
         result = f"Stopped because of a problem: {error}."
+        logger.debug("Details of the problem", exc_info=True)
         stopped_by_problem = True
     duration = datetime.timedelta(seconds=round(time.monotonic() - start))
     left = [char for char in kanji if char not in summary.finished]
@@ -164,7 +185,7 @@ def work(site, config, kanji_file, kanji) -> None:
         try:
             site.restore_filter(config.word_filter)
         except (SiteError, BrowserLost) as error:
-            log(f"Your word filter on renshuu could not be put back ({error})")
+            logger.warning("Your word filter on renshuu could not be put back (%s)", error)
     size = None
     if summary.added and not config.dry_run:
         try:
@@ -173,30 +194,41 @@ def work(site, config, kanji_file, kanji) -> None:
             pass  # only a bonus check
     site.close()
 
+    show_time_in_console(False)
     title("Summary")
-    print(result)
-    print(f"  Kanji set: {kanji_file.name}")
-    print(f"  Duration: {duration}")
-    print(f"  Kanji finished: {len(summary.finished)}/{len(kanji)}")
-    print(f"  Words read: {summary.words_read}")
-    print(f"  Words matching your criteria: {summary.words_matching}")
+    logger.log(logging.ERROR if stopped_by_problem else logging.INFO, result)
+    rows = [
+        ("Kanji set", kanji_file.name),
+        ("Duration", duration),
+        ("Kanji finished", f"{len(summary.finished)}/{len(kanji)}"),
+        ("Words read", summary.words_read),
+        ("Words matching your criteria", summary.words_matching),
+    ]
     if not config.allow_alternate_kanji:
-        print(f"  Alternate kanji forms ignored: {summary.alternates_ignored}")
-    print(f"  Words {'that would be added' if config.dry_run else 'added'}: {summary.added}")
-    print(f"  Words already in the list: {summary.already_present}")
+        rows.append(("Alternate kanji forms ignored", summary.alternates_ignored))
+    rows += [
+        ("Words that would be added" if config.dry_run else "Words added", summary.added),
+        ("Words already in the list", summary.already_present),
+    ]
     if summary.failed:
-        print("  Not done: " + ", ".join(summary.failed))
+        rows.append(("Not done", ", ".join(summary.failed)))
     if size is not None:
-        print(f"  Size of the list {list_label(config)}: {target.words} -> {size} words")
+        rows.append(("List", list_label(config)))
+        rows.append(("Size of the list", f"{target.words} -> {size} words"))
+    for name, value in rows:
+        logger.info("  %-29s: %s", name, value)
     if left_file:
         action = "File updated" if left_file == kanji_file else "New file created"
-        print(f"\n{action} with the {len(left)} remaining kanji: {left_file}")
-        print("To continue, start the tool again and choose this file as the kanji set.")
-    controls.wait_for_enter("\nYou can now close this window safely (or press Enter).")
+        logger.info(
+            "%s with the %d remaining kanji: %s", action, len(left), left_file, extra=NEW_BLOCK
+        )
+        logger.info("To continue, start the tool again and choose this file as the kanji set.")
+    controls.wait_for_enter("You can now close this window safely (or press Enter).")
 
 
 def run() -> None:
-    print(f"{APP_NAME} {__version__}")
+    logger.info("%s %s", APP_NAME, __version__)
+    logger.debug("Python %s on %s", platform.python_version(), platform.platform())
     missing = paths.missing_folders()
     if missing:
         raise FileNotFoundError(
@@ -207,9 +239,9 @@ def run() -> None:
     kanji_file, kanji = choose_kanji()
 
     title("3. Confirmation")
-    print(f"{len(kanji)} kanji, words added to the list {list_label(config)}.")
+    logger.info("%d kanji, words added to the list %s.", len(kanji), list_label(config))
     if config.dry_run:
-        print("Dry run: nothing will be changed in your lists.")
+        logger.info("Dry run: nothing will be changed in your lists.")
     if not ask_yes_no("Start with these options?"):
         raise Cancelled
 
@@ -223,18 +255,23 @@ def run() -> None:
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
+    setup_logging()
     code = 0
     try:
         run()
     except (Cancelled, KeyboardInterrupt, EOFError):
-        print("\nGoodbye!")
+        logger.info("Goodbye!", extra=NEW_BLOCK)
     except Exception as error:  # keep the window open so the message can be read
         code = 1
-        print(f"\nSomething went wrong: {error or type(error).__name__}")
+        logger.error(
+            "Something went wrong: %s", error or type(error).__name__, extra=NEW_BLOCK
+        )
+        logger.debug("Details of the problem", exc_info=True)
         try:
-            input("Press Enter to close.")
+            ask("Press Enter to close.")
         except (EOFError, KeyboardInterrupt):
             pass
+    logging.shutdown()
     sys.stdout.flush()
     # The keyboard thread may still be waiting for a line: do not wait for it.
     os._exit(code)

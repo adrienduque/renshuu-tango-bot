@@ -1,4 +1,4 @@
-"""Locations of the files that the user can edit."""
+"""Locations of the files of the user: data to edit, and logs."""
 
 import sys
 from pathlib import Path
@@ -13,6 +13,7 @@ def base_dir() -> Path:
 
 CONFIG_DIR = base_dir() / "data" / "configs"
 KANJI_DIR = base_dir() / "data" / "kanji_sets"
+LOG_DIR = base_dir() / "logs"
 
 
 def missing_folders() -> list:

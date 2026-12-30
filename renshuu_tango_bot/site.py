@@ -6,6 +6,7 @@ changes.
 """
 
 import functools
+import logging
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -16,8 +17,9 @@ from playwright.sync_api import sync_playwright
 
 from .browser import LoginBrowser, find_browser
 from .config import WORD_FILTERS
-from .log import log
 from .words import Word
+
+logger = logging.getLogger(__name__)
 
 LOGIN_PAGE = "https://www.renshuu.org/index.php?page=user/login"
 HOME_PAGE = "https://app.renshuu.org/"
@@ -340,7 +342,9 @@ class Site:
                 return False
             if shown_filter == word_filter:
                 return True
-            log(f"Changing the word filter to: {WORD_FILTERS.get(word_filter, word_filter)}")
+            logger.info(
+                "Changing the word filter to: %s", WORD_FILTERS.get(word_filter, word_filter)
+            )
         raise SiteError("the word filter could not be changed")
 
     @_site_action
@@ -348,7 +352,7 @@ class Site:
         """Put back the word filter that the user had before `word_filter`."""
         if self._user_filter in (None, word_filter):
             return
-        log("Putting back your own word filter on renshuu")
+        logger.info("Putting back your own word filter on renshuu")
         if not self._open_kanji(FIRST_WORD[0], self._user_filter):
             raise SiteError("the page of the kanji did not open")
 
@@ -356,13 +360,13 @@ class Site:
     def read_words(self, kanji: str, word_filter: str, checkpoint) -> list | None:
         """Every word of every page of every reading, or None when renshuu has
         no page for this kanji. `checkpoint` is called between two pages."""
-        log(f"Opening the page of {kanji}")
+        logger.info("Opening the page of %s", kanji)
         if not self._open_kanji(kanji, word_filter):
             return None
 
         words = {}
         for tab in self._page.evaluate(LIST_TABS):
-            log(f"Moving to tab (reading): {tab['reading']}")
+            logger.info("Moving to tab (reading): %s", tab["reading"])
             page, pages = 0, 1
             while page < pages:
                 checkpoint()
@@ -377,7 +381,7 @@ class Site:
                         raise SiteError("a word could not be read: the site may have changed")
                     words[item["id"]] = Word(**item)
                 page += 1
-                log(f"Page {page}/{pages} read: {len(content['words'])} words")
+                logger.info("Page %d/%d read: %d words", page, pages, len(content["words"]))
         return list(words.values())
 
     # --- Lists ---
@@ -391,7 +395,7 @@ class Site:
     @_site_action
     def word_lists(self) -> list:
         """The user's word lists, as shown in the window that adds a word."""
-        log("Reading your word lists")
+        logger.info("Reading your word lists")
         self._open_add_window(FIRST_WORD_ID)
         lists = [WordList(**item) for item in self._page.evaluate(READ_LISTS)]
         self._page.evaluate(CLOSE_ADD_WINDOW)
@@ -418,10 +422,10 @@ class Site:
         page.check("#groupdiv_check")
         for option in page.evaluate(READ_SETS):
             if option["value"] != NEW_SET and same_name(option["name"], set_name):
-                log(f"Choosing the set: {option['name']}")
+                logger.info("Choosing the set: %s", option["name"])
                 page.select_option("#grouping", value=option["value"])
                 return
-        log(f"Creating the set: {set_name}")
+        logger.info("Creating the set: %s", set_name)
         page.select_option("#grouping", value=NEW_SET)
         page.fill("#custom_form input[name=newgroup_title]", set_name)
 
@@ -430,7 +434,7 @@ class Site:
         """Create a private list that contains one first word, in a set if
         `set_name` is not empty."""
         page = self._page
-        log(f"Creating the private list: {name}")
+        logger.info("Creating the private list: %s", name)
         self._wait_turn()
         self._visit(HOME_PAGE + NEW_LIST_PAGE)
         page.fill("#custom_form input[name=title]", name)
@@ -438,13 +442,13 @@ class Site:
             self._choose_set(set_name)
         page.fill("#custom_form textarea[name=description]", description)
         page.check("#lprivacy")
-        log(f"Adding its first word: {FIRST_WORD}")
+        logger.info("Adding its first word: %s", FIRST_WORD)
         page.fill("#search_terms", FIRST_WORD)
         self._wait_turn()
         page.click('#custom_form button[onclick^="customSearch"]')
         page.click(f"#add_{FIRST_WORD_ID}")
         self._wait_turn()
-        log("Saving the list")
+        logger.info("Saving the list")
         with page.expect_response(lambda r: "custom/list_edit_back" in r.url) as info:
             page.click("#finish_top")
         if not info.value.ok:

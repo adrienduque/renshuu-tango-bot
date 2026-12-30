@@ -1,11 +1,14 @@
 """The main loop: for each kanji, read its words and add the right ones."""
 
+import logging
 from dataclasses import dataclass, field
 
 from .config import Config
-from .log import log
+from .logging_config import NEW_BLOCK
 from .site import SiteError
-from .words import select_words
+from .words import Word, select_words
+
+logger = logging.getLogger(__name__)
 
 # After this many kanji or words in a row, the site or the connection is down.
 MAX_FAILURES_IN_A_ROW = 3
@@ -22,12 +25,17 @@ class Summary:
     failed: list = field(default_factory=list)
 
 
+def _log_word(action: str, word: Word, level: int = logging.INFO, reason: str = "") -> None:
+    """One aligned line per word. The word is last: its width varies the most."""
+    logger.log(level, "%-22s : (%5d sentences) %s%s", action, word.sentences, word, reason)
+
+
 def _twice(site, action):
     """Run an action, and once more from a fresh page if the site had a problem."""
     try:
         return action()
     except SiteError as error:
-        log(f"Problem with the site ({error}): trying again")
+        logger.warning("Problem with the site (%s): trying again", error)
         site.go_home()
         return action()
 
@@ -40,14 +48,15 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
     failures_in_a_row = 0
     for number, kanji in enumerate(kanji_list, 1):
         controls.checkpoint()
-        print()
-        log(f"Moving to kanji {number}/{len(kanji_list)}: {kanji}")
+        logger.info(
+            "--- Moving to kanji %d/%d: %s ---", number, len(kanji_list), kanji, extra=NEW_BLOCK
+        )
         try:
             words = _twice(
                 site, lambda: site.read_words(kanji, config.word_filter, controls.checkpoint)
             )
         except SiteError as error:
-            log(f"The words of {kanji} could not be read ({error})")
+            logger.error("The words of %s could not be read (%s)", kanji, error)
             summary.failed.append(kanji)
             failures_in_a_row += 1
             if failures_in_a_row == MAX_FAILURES_IN_A_ROW:
@@ -55,7 +64,7 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
             continue
         failures_in_a_row = 0
         if words is None:
-            log(f"renshuu shows no words for {kanji}")
+            logger.warning("renshuu shows no words for %s", kanji)
             summary.failed.append(kanji)
             summary.finished.append(kanji)  # trying again would not help
             continue
@@ -63,14 +72,16 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
         summary.words_read += len(words)
         summary.words_matching += len(chosen)
         summary.alternates_ignored += len(ignored)
-        log(f"{len(words)} words read for {kanji}, {len(chosen)} match your criteria")
+        logger.info(
+            "%d words read for %s, %d match your criteria", len(words), kanji, len(chosen)
+        )
         for word in ignored:
-            log(f"Ignored, alternate kanji form: {word}")
+            _log_word("Alternate form ignored", word)
 
         complete = True
         for word in chosen:
             if word.id in seen:
-                log(f"Already handled with another kanji: {word}")
+                _log_word("Already handled", word)
                 continue
             controls.checkpoint()
             try:
@@ -80,7 +91,7 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
             except SiteError as error:
                 complete = False
                 summary.failed.append(word.written)
-                log(f"Word not added: {word} ({error})")
+                _log_word("Word not added", word, logging.ERROR, f" ({error})")
                 failures_in_a_row += 1
                 if failures_in_a_row == MAX_FAILURES_IN_A_ROW:
                     raise
@@ -89,11 +100,11 @@ def add_words(site, kanji_list, list_id, config: Config, controls, summary: Summ
             seen.add(word.id)
             if not missing:
                 summary.already_present += 1
-                log(f"Already in the list: {word}")
+                _log_word("Already in the list", word)
             else:
                 summary.added += 1
-                log(f"{'Would be added' if config.dry_run else 'Word added'}: {word}")
+                _log_word("Would be added" if config.dry_run else "Word added", word)
 
         if complete:
             summary.finished.append(kanji)
-            log(f"Kanji finished: {kanji}")
+            logger.info("Kanji finished: %s", kanji)

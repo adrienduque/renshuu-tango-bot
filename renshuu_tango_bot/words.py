@@ -15,8 +15,7 @@ class Word:
     alternate: bool  # written with less usual kanji than the common form
 
     def __str__(self):
-        name = f"{self.written}/{self.reading}" if self.reading else self.written
-        return f"{name} ({self.sentences} sentences)"
+        return f"{self.written} / {self.reading}" if self.reading else self.written
 
 
 def _matches(word: Word, config: Config) -> bool:

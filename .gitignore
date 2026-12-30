@@ -12,6 +12,9 @@ dist/
 # Remaining kanji saved by the tool
 *_kanjis_left.txt
 
+# Logs of the tool
+logs/
+
 # Secrets
 .env
 
